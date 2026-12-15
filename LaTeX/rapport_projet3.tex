@@ -1,0 +1,243 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage[hmargin=2cm,vmargin=1.8cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdfauthor={Alpha Oumar DIALLO, Serigne Saliou MBACKE, Mariama KOULIBALY},pdftitle={Les chocs extérieurs aident-ils à prévoir l'inflation au Sénégal ?},pdfsubject={Time Series and Forecasting, M2 DSIA}}
+
+\definecolor{bleu}{RGB}{31,58,95}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=1pt,topsep=3pt}
+\setlength{\parskip}{3pt}
+\usepackage{titlesec}
+\titleformat{\section}{\large\bfseries\color{bleu}}{\thesection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{8pt}{3pt}
+
+\begin{document}
+\begin{titlepage}
+\centering
+\includegraphics[width=6.5cm]{figures/logo_isi.png}\\[4pt]
+Institut Supérieur d'Informatique\\
+Département IA \& Ingénierie des Données\\[2pt]
+\textbf{Master 2 Data Science \& Intelligence Artificielle (M2 DSIA)}\\[1.6cm]
+{\large\bfseries Module~: Time Series and Forecasting}\\[3pt]
+Enseignant~: M.~Djibril Ndior DIOUF\\[3pt]
+Projet d'examen n\textsuperscript{o}~3~: macroéconomie du Sénégal (séries multivariées)\\[1.8cm]
+{\color{bleu}\rule{\linewidth}{0.8pt}\\[10pt]
+{\LARGE\bfseries Les chocs extérieurs aident-ils à prévoir l'inflation au Sénégal~?}\\[10pt]
+\rule{\linewidth}{0.8pt}}\\[8pt]
+{\large\itshape VAR, cointégration et modèles de fondation (Chronos) sur l'IHPC mensuel, 2000-2026}\\[3cm]
+Réalisé par\\[6pt]
+{\large\bfseries Alpha Oumar DIALLO\\[3pt] Serigne Saliou MBACKE\\[3pt] Mariama KOULIBALY}
+\vfill
+Année académique 2026-2027\\
+Décembre 2026
+\end{titlepage}
+
+\begin{abstract}
+\noindent Les prix alimentaires mondiaux causent l'inflation sénégalaise au sens de Granger, y compris avec un test robuste à l'hétéroscédasticité, et leur effet est robuste à l'ordre d'identification~; le change a un effet faible et instable, le pétrole, aux prix administrés, presque aucun. En prévision hors échantillon (54 origines, 2021-2026), les modèles multivariés (VAR, VECM) réduisent l'erreur d'environ 4 à 7\,\% à 6-12 mois, surtout pendant le choc de 2022, mais aucun gain n'est significatif après correction pour tests multiples. Un modèle de fondation univarié (Chronos-Bolt) en zero-shot ne suffit pas~: il est dominé à 1 mois par un simple modèle autorégressif, et lui fournir les covariables (Chronos-2) dégrade la prévision au-delà de 1 mois.
+\end{abstract}
+
+\section{Problématique et données}
+Le Sénégal est une petite économie ouverte, importatrice nette de riz, de blé, d'huile et de produits pétroliers, dont la monnaie est arrimée à l'euro (1 EUR $=$ 655,957 FCFA). La poussée d'inflation de 2022, la plus forte depuis 2000, pose la question~: les chocs extérieurs permettent-ils de mieux prévoir l'indice harmonisé des prix à la consommation (IHPC) qu'un modèle qui n'utilise que son passé~?
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lll}
+\toprule
+Variable & Source & Rôle\\
+\midrule
+IHPC général du Sénégal (2015 $=$ 100) & FAOSTAT (d'après ANSD) & Cible\\
+Prix du Brent (USD/baril) & FMI via FRED (POILBREUSDM) & Covariable\\
+Indice mondial des prix alimentaires & FMI via FRED (PFOODINDEXM) & Covariable\\
+FCFA pour 1 USD $=$ 655,957 / EUR-USD & Fed via FRED (EXUSEU) & Covariable\\
+\bottomrule
+\end{tabular}
+\caption{Variables mensuelles, janvier 2000 à juin 2026 (318 mois, aucune valeur manquante interne).}
+\end{table}
+
+Les transferts de la diaspora, suggérés par le sujet, ne sont disponibles qu'en annuel (26 points) et ont été écartés. Les CSV utilisés sont joints au projet et la date de fin est figée~: le notebook reproduit les chiffres du rapport sans accès au réseau. Code, données et historique~: \url{https://github.com/Alpha-vsc/projet3-macro-senegal}.
+
+\textbf{Risque de contamination des TSFM.} Une série locale d'Afrique de l'Ouest est peu présente dans les corpus publics de pré-entraînement. Un tiers des origines de test est postérieur à la publication de Chronos-Bolt (novembre 2024)~; nous comparons les scores de chaque modèle avant et après sa propre date de publication (section~\ref{sec:res}).
+
+\section{Exploration et stationnarité}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/inflation.png}
+\caption{Inflation générale et alimentaire en glissement annuel. Le pic de fin 2022 (environ 13\,\% et 19\,\%) est le plus fort de l'échantillon.}
+\end{figure}
+
+L'inflation est faible et stable jusqu'en 2006, puis connaît trois épisodes~: la crise alimentaire de 2007-2008, la déflation de 2009 et le choc de 2022-2023. Depuis 2024, elle est revenue sous le critère de 3\,\% de l'UEMOA. L'inflation alimentaire en est le principal moteur. La décomposition STL donne une force de saisonnalité de 0,58 (soudure agricole, fêtes), d'où l'ajout d'indicatrices mensuelles. Aucun mois de l'IHPC n'est aberrant au sens statistique~; les points atypiques des séries mondiales (2008, 2020, 2022) sont des chocs réels et sont conservés.
+
+Les tests ADF et KPSS concordent~: les quatre séries sont non stationnaires en log-niveau (ADF $p > 0{,}25$~; KPSS $p \le 0{,}01$) et stationnaires en différence de log (ADF $p \le 0{,}003$~; KPSS $p \ge 0{,}10$). Le test de Zivot-Andrews, qui autorise une rupture à date inconnue, ne rejette pas non plus la racine unitaire ($p$ de 0,09 à 0,71)~: le diagnostic I(1) n'est pas un artefact des ruptures. Le VAR est donc estimé sur les variations mensuelles en log, et le test de Johansen sur les log-niveaux.
+
+\section{Analyse multivariée~: VAR, Granger, réponses impulsionnelles, Johansen}
+Pour éviter toute fuite d'information, le nombre de retards est choisi sur l'apprentissage initial (2000-2021) seulement. Les critères d'information y désignent 0 (BIC) ou 1 retard (AIC, HQ), avec des résidus autocorrélés. Règle fixée à l'avance~: au moins deux retards, puis on en ajoute tant que le test de Portmanteau rejette. Il rejette jusqu'à 4 retards ($p = 0{,}042$) et plus à 5 ($p = 0{,}069$)~: nous retenons un \textbf{VAR(5)} avec constante et indicatrices mensuelles (128 paramètres). Il est stable. Réestimé sur tout l'échantillon pour l'analyse structurelle, ses résidus sont blancs équation par équation (Ljung-Box $p \ge 0{,}65$), mais le Portmanteau multivarié rejette ($p = 0{,}027$)~: le choc de 2022 laisse un peu d'autocorrélation croisée. La normalité est rejetée, comme toujours sur données macroéconomiques.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lccccc}
+\toprule
+Cause $\rightarrow$ IHPC & $p$ classique & $p$ robuste (HC3) & $p$ (2000-2019) & Effet à 6 mois & Selon l'ordre\\
+\midrule
+Prix alimentaires mondiaux & 0,005 & 0,016 & 0,049 & $+0{,}34$\,\% & 0,32 à 0,36\,\%\\
+Change FCFA/USD & 0,039 & 0,088 & 0,157 & $+0{,}13$\,\% & 0,00 à 0,20\,\%\\
+Brent & 0,306 & 0,199 & 0,144 & $+0{,}08$\,\% & 0,04 à 0,08\,\%\\
+Test joint (les trois) & 0,003 & 0,034 & & & \\
+\bottomrule
+\end{tabular}
+\caption{Causalité de Granger vers l'IHPC et effet cumulé d'un choc d'un écart-type sur le niveau de l'IHPC (ordre de base, puis fourchette sur trois ordres de Cholesky).}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.52\textwidth]{figures/irf_cumul.png}
+\caption{Effet cumulé d'un choc d'un écart-type sur le log-IHPC (VAR(5)), avec intervalles de confiance à 95\,\%.}
+\end{figure}
+
+\textbf{Lecture.} L'ordre de Cholesky de base (Brent, prix alimentaires, change, IHPC) repose sur l'hypothèse de petite économie ouverte~: le Sénégal n'influence pas les prix mondiaux ni le change dans le mois. Nous le testons avec deux autres ordres, dont un ordre extrême où l'IHPC est placé en premier. Le canal alimentaire est robuste~: l'effet monte pendant environ six mois (délai d'importation et d'écoulement des stocks), son intervalle exclut zéro à partir du quatrième mois et sa taille varie peu selon l'ordre. Le canal du change n'est pas identifié de façon fiable~: il reste non significatif en test robuste et son effet à 12 mois change de signe selon l'ordre. Le Brent n'a pas d'effet mesurable, ce qui s'explique par les prix à la pompe administrés et subventionnés. La décomposition de la variance le confirme~: à 12 mois, les chocs extérieurs n'expliquent qu'environ 12\,\% de la variance de prévision de l'IHPC (alimentation 6\,\%, change 5\,\%, Brent 1\,\%). Avant 2020, les causalités sont plus faibles~: la preuve de la transmission repose largement sur l'épisode 2022.
+
+\textbf{Cointégration.} Sur l'apprentissage, avec 4 retards en différences (cohérent avec le VAR(5)), le résultat est à la frontière~: la trace conclut à un rang 0 (47,2 contre une valeur critique de 47,9), la valeur propre maximale à un rang 1. Le rang vaut 1 avec 2 ou 3 retards et 0 au-delà de 4. Nous gardons le VAR en différences comme spécification principale et estimons un VECM de rang 1 (2 retards) comme robustesse. Sa relation ressemble à une parité de pouvoir d'achat (log IHPC $\approx 0{,}62$ alimentation $+\,0{,}62$ change $+\,0{,}07$ Brent), mais l'IHPC ne s'y ajuste pas (coefficient d'ajustement positif)~: il n'y a pas de relation de long terme robuste, ce qui est plausible avec des prix administrés et une politique monétaire commune.
+
+\section{Protocole de comparaison des prévisions}
+Origine glissante à fenêtre expansive~: 54 origines mensuelles, de décembre 2021 à mai 2026, horizons de 1, 3, 6 et 12 mois. À chaque origine, chaque modèle est réestimé avec les seules données passées. Tous les ordres (retards du VAR, rang de Johansen, ordre ARIMA) sont choisis une fois pour toutes sur l'apprentissage initial (2000-2021). La métrique principale est la MASE (sans unité, comparable entre horizons, égale à 1 pour l'erreur moyenne du naïf en échantillon)~; MAE, RMSE et MAPE donnent le même classement. Les écarts sont testés par Diebold-Mariano en perte absolue (cohérente avec la MASE), avec la correction de Harvey, Leybourne et Newbold, et une correction de Holm quand les comparaisons se multiplient.
+\begin{itemize}
+\item \textbf{Références~:} naïf~; naïf saisonnier, qui reproduit les inflations mensuelles des 12 derniers mois (le naïf saisonnier classique ignorerait toute l'inflation de l'année et serait une référence artificiellement faible pour un indice en tendance)~; marche aléatoire avec dérive~;
+\item \textbf{Univarié classique~:} SARIMA$(0,1,0)(1,0,1)_{12}$ choisi par AIC parmi les modèles à résidus blancs~;
+\item \textbf{AR témoin~:} la même équation que celle de l'IHPC dans le VAR (5 retards, indicatrices mensuelles) sans les autres variables~: la comparaison VAR contre AR témoin isole l'apport des variables extérieures~;
+\item \textbf{Multivariés~:} VAR(5) et VECM de rang 1 (robustesse)~;
+\item \textbf{TSFM~:} Chronos-Bolt Small (univarié, publié en novembre 2024) et Chronos-2 (IHPC $+$ trois covariables passées, publié en octobre 2025), en zero-shot, contexte égal à tout l'historique disponible (264 à 317 mois), médiane de la distribution prédite.
+\end{itemize}
+
+\section{Résultats}\label{sec:res}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lcccc}
+\toprule
+Modèle (MASE) & $h=1$ & $h=3$ & $h=6$ & $h=12$\\
+\midrule
+Naïf & 1,43 & 3,30 & 5,18 & 5,04\\
+Naïf saisonnier & 1,45 & 3,20 & 5,00 & 7,16\\
+Dérive & 1,39 & 3,31 & 5,15 & 4,11\\
+SARIMA & 1,13 & 2,35 & 3,73 & 5,30\\
+AR témoin (univarié) & 1,11 & \textbf{2,25} & 3,60 & 4,07\\
+VAR(5) & 1,14 & 2,31 & 3,45 & \textbf{3,91}\\
+VECM de rang 1 & \textbf{1,08} & 2,25 & \textbf{3,35} & 3,99\\
+Chronos-Bolt Small & 1,71 & 2,47 & 3,92 & 4,60\\
+Chronos-2 (covariables) & 1,50 & 2,91 & 5,11 & 6,61\\
+\bottomrule
+\end{tabular}
+\caption{MASE moyenne sur les origines glissantes (plus bas $=$ meilleur~; 54 à 43 origines selon l'horizon).}
+\end{table}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/mase_horizon.png}
+\caption{MASE selon l'horizon de prévision.}
+\end{figure}
+
+\textbf{Précision.} À 1 et 3 mois, l'AR témoin, le SARIMA, le VAR et le VECM sont proches et réduisent l'erreur du naïf de 20 à 35\,\%. À 6 et 12 mois, les modèles multivariés passent devant~: le VAR réduit l'erreur de l'AR témoin d'environ 4\,\%, le VECM de 7\,\% à 6 mois. Le gain est concentré sur le choc de 2022 (à 6 mois, MASE 6,36 pour le VAR et 5,67 pour le VECM contre 7,23 pour l'AR témoin)~; pendant la désinflation de 2023-2026, l'ARIMA et l'AR témoin sont les meilleurs à court terme. Chronos-Bolt est moins bon que le naïf à 1 mois, au niveau du SARIMA à 3-6 mois. Chronos-2 fait mieux que Chronos-Bolt à 1 mois, mais nettement moins bien ensuite.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.7\textwidth]{figures/trajectoires_h3.png}
+\caption{Prévisions à 3 mois en origine glissante (quatre modèles)~: tous sont en retard pendant la montée de 2022 et surestiment après le pic de 2023.}
+\end{figure}
+
+\textbf{Significativité.} Contre l'AR témoin, ni le VAR ($p$ de 0,59 à 0,77 selon l'horizon) ni le VECM ($p \ge 0{,}60$) ne sont significativement meilleurs. Chronos-Bolt est significativement moins bon que le SARIMA et que l'AR témoin à 1 mois ($p = 0{,}001$), Chronos-2 aussi à 1 mois ($p = 0{,}013$ et 0,005). L'AR témoin, le VAR et le VECM battent significativement le naïf à 1, 3 et 6 mois~; à 12 mois, aucun modèle ne le fait.
+
+\textbf{Robustesse, contamination et coût.} L'indicatrice Covid ne modifie pas la MASE du VAR (écarts de 0,001 à 0,016). Tous les modèles sont environ deux fois meilleurs sur les cibles récentes, plus calmes. Le rapport Chronos-Bolt / SARIMA reste identique avant et après la publication de Chronos-Bolt (1,03 et 1,04), et celui de Chronos-2 baisse après sa publication (1,35 puis 0,74, sur 32 prévisions seulement)~: aucun indice de mémorisation, sans que ce contrôle puisse prouver l'absence de contamination. Tous les modèles sont légers~: moins de 0,05~s par origine pour le VAR, le VECM, l'AR témoin et Chronos-Bolt, 0,26~s pour Chronos-2 et 0,46~s pour le SARIMA.
+
+\subsection*{Expériences complémentaires}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lcccc}
+\toprule
+Modèle (MASE) & $h=1$ & $h=3$ & $h=6$ & $h=12$\\
+\midrule
+AR témoin (univarié) & 1,11 & 2,25 & 3,60 & 4,07\\
+VAR(5) 4 variables & 1,14 & 2,31 & 3,45 & 3,91\\
+VAR(2) 4 variables & 1,14 & 2,29 & 3,41 & 4,03\\
+VAR(5) IHPC $+$ alimentaire & 1,12 & \textbf{2,24} & \textbf{3,29} & 3,93\\
+VAR(5) IHPC $+$ change & \textbf{1,10} & 2,27 & 3,65 & 4,08\\
+VAR(5) IHPC $+$ Brent & 1,14 & 2,34 & 3,54 & 4,11\\
+Combinaison VAR $+$ AR & 1,11 & 2,24 & 3,39 & \textbf{3,89}\\
+VAR bayésien (Minnesota), 12 retards & 1,12 & 2,24 & 3,34 & 3,94\\
+Chronos-Bolt, contexte 96 mois & 1,18 & 2,64 & 4,28 & 5,52\\
+Chronos-Bolt, tout l'historique & 1,71 & 2,47 & 3,92 & 4,60\\
+\bottomrule
+\end{tabular}
+\caption{Expériences complémentaires (même protocole). Aucun écart à l'AR témoin n'est significatif après correction de Holm (40 tests).}
+\end{table}
+
+\textbf{Quelle variable apporte l'information~?} Le VAR bivarié IHPC $+$ prix alimentaires mondiaux est le meilleur modèle de type VAR à 3-6 mois et fait aussi bien que le VAR complet à 12 mois, avec trois fois moins de paramètres (44 contre 128). Le change seul ou le Brent seul n'apportent rien. Mais ce gain n'est pas démontré~: la plus petite $p$-valeur brute est 0,092 en perte absolue (0,015 en perte quadratique, à 12 mois), et elle devient 0,48 après correction de Holm sur les 32 comparaisons à l'AR témoin.
+
+\textbf{VAR bayésien.} Le prior de Minnesota (valeurs standard $\lambda_1 = 0{,}2$ et $\lambda_2 = 0{,}5$, fixées avant le test) rétrécit les coefficients vers zéro, plus fortement pour les retards lointains et les autres variables. Le BVAR à 12 retards fait mieux que le VAR(5) non contraint de 1 à 6 mois et que l'AR témoin à 6-12 mois~: le rétrécissement réduit le coût de la surparamétrisation. Le gain reste non significatif ($p \ge 0{,}13$ contre l'AR témoin).
+
+\textbf{Combinaison.} La moyenne VAR $+$ AR fait au moins aussi bien que le meilleur de ses deux composantes jusqu'à 6 mois et reste proche du VAR à 12 mois. Elle n'est jamais nettement battue, ce qui en fait le choix le plus robuste.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.46\textwidth]{figures/contexte.png}
+\caption{Chronos-Bolt~: MASE selon la longueur du contexte fourni, par horizon.}
+\end{figure}
+
+\textbf{Longueur du contexte des TSFM.} Un contexte court (96 mois) améliore nettement Chronos-Bolt à 1 mois (MASE 1,18 contre 1,71) en donnant plus de poids au régime récent, mais le dégrade à 3-12 mois, car quelques cycles annuels ne suffisent pas pour saisir la saisonnalité et la tendance. La longueur du contexte est un hyperparamètre à régler selon l'horizon~; même réglé au mieux, Chronos-Bolt ne bat l'AR témoin à aucun horizon.
+
+\subsection*{Intervalles de prévision et stabilité}
+\begin{table}[!htb]
+\centering\small
+\begin{tabular}{lcccccc}
+\toprule
+Intervalle à 80\,\% & $h=1$ & $h=3$ & $h=6$ & $h=12$ & Choc 2022 & Score ($h=6$)\\
+\midrule
+Naïf & 80\,\% & 65\,\% & 69\,\% & 79\,\% & 42\,\% & 28,8\\
+SARIMA & 80\,\% & 65\,\% & 67\,\% & 58\,\% & 37\,\% & 21,4\\
+VAR(5) & 74\,\% & 58\,\% & 78\,\% & 77\,\% & 40\,\% & \textbf{18,2}\\
+Chronos-Bolt Small & 89\,\% & 85\,\% & 76\,\% & 81\,\% & 73\,\% & 19,8\\
+Chronos-2 (covariables) & 78\,\% & 67\,\% & 61\,\% & 67\,\% & 35\,\% & 27,8\\
+\bottomrule
+\end{tabular}
+\caption{Couverture empirique des intervalles à 80\,\% par horizon, couverture pendant le choc de 2022 (origines jusqu'à décembre 2022, tous horizons) et score d'intervalle de Gneiting-Raftery à 6 mois, divisé par l'échelle de la MASE (plus bas = meilleur).}
+\end{table}
+
+\textbf{Intervalles.} Les intervalles gaussiens du SARIMA et du VAR sont trop étroits à 3-6 mois et s'effondrent pendant le choc de 2022 (environ 40\,\% de couverture au lieu de 80\,\%)~: calibrés sur un passé calme, ils ignorent aussi l'incertitude sur les paramètres. Chronos-Bolt est le seul modèle à peu près calibré pendant le choc, au prix d'intervalles plus larges (3,7\,\% du niveau à 1 mois contre 1,7\,\% pour le VAR). Le VAR garde le meilleur score d'intervalle à tous les horizons~: c'est le meilleur compromis entre précision et incertitude, à condition d'élargir ses intervalles en période de choc.
+
+\textbf{Ruptures.} Les tests de Chow sur l'équation de l'IHPC du VAR ne rejettent pas la stabilité des coefficients en janvier 2008 ($p = 0{,}44$) ni en janvier 2022 ($p = 0{,}20$), ni dans une version où seuls les coefficients des variables extérieures peuvent changer ($p = 0{,}66$ et $0{,}73$)~; le CUSUM reste dans ses bandes ($p = 0{,}74$). Les épisodes de 2008 et 2022 sont de grands chocs passés par un mécanisme stable, et non un changement du mécanisme.
+
+\section{Discussion}
+\textbf{L'information des autres variables améliore-t-elle la prévision~?} Un peu, à moyen terme et en période de choc, ce qui correspond au délai de transmission de 3 à 6 mois des réponses impulsionnelles. Mais le gain est modeste (4 à 7\,\% à 6-12 mois) et n'est pas statistiquement démontré, ce qui est cohérent avec la décomposition de la variance~: les chocs extérieurs ne pèsent qu'environ 12\,\% de l'incertitude sur l'IHPC. Le contraste avec une causalité de Granger significative en échantillon s'explique par le coût d'estimation~: un VAR(5) à quatre variables estime 128 paramètres pour environ 260 observations d'apprentissage, et la variance d'estimation absorbe une partie de l'information apportée.
+
+\textbf{Un TSFM univarié suffit-il~?} Non. En zero-shot, Chronos-Bolt ne connaît ni la saisonnalité propre de l'IHPC ni ses déterminants~: il extrapole la forme récente de la série. Fournir les covariables à Chronos-2 dégrade la prévision au-delà de 1 mois, car sans structure imposée le modèle ne sait pas quelles variables sont pertinentes ni avec quel délai. Le gain des modèles multivariés vient de la structure économique (retards, ordre causal), pas de la seule disponibilité des données.
+
+\textbf{Limites liées à la petite taille de l'échantillon.} Un VAR surparamétré (le BVAR le confirme) dont les résidus restent un peu autocorrélés sur l'échantillon complet, une transmission identifiée sur deux ou trois épisodes (2008, 2022), un canal du change non identifié, un rang de Johansen instable, une seule fenêtre de test dominée par 2022, des origines chevauchantes et des comparaisons multiples qui réduisent la puissance des tests. S'y ajoutent l'usage des données révisées (et non en temps réel) et des prix administrés qu'un modèle linéaire capte mal.
+
+\textbf{Pistes.} Choisir le degré de rétrécissement du BVAR sur l'apprentissage~; intervalles tenant compte de l'incertitude des paramètres (bootstrap) et d'une volatilité variable~; indicatrices des révisions des prix à la pompe~; transferts de la diaspora en trimestriel~; fine-tuning léger de Chronos.
+
+\section{Conclusion et recommandation}
+L'inflation sénégalaise se prévoit d'abord par sa propre dynamique à court terme~; les prix alimentaires mondiaux en sont le seul déterminant extérieur robuste, avec un effet qui se transmet en 4 à 6 mois. Pour un usage opérationnel, nous recommandons un modèle autorégressif ou un SARIMA à 1-3 mois (simple, rapide et difficile à battre) et, à 6-12 mois, la combinaison VAR $+$ AR ou un VAR bayésien, qui ne sont jamais nettement battus et profitent des prix mondiaux quand un choc survient~; leurs intervalles de prévision doivent être élargis en période de choc. Un VAR bivarié IHPC $+$ prix alimentaires mondiaux est une alternative parcimonieuse dont l'avantage reste à confirmer sur une période de test plus longue. Les modèles de fondation sont utiles comme référence rapide et comme borne prudente pour l'incertitude, pas comme outil principal sur ce type de série.
+
+\subsection*{Répartition des tâches}
+Le projet a été réalisé ensemble par les trois membres du groupe, Alpha Oumar DIALLO, Serigne Saliou MBACKE et Mariama KOULIBALY, à toutes les étapes~: collecte et exploration des données, modélisation (VAR, ARIMA, TSFM), protocole de validation, interprétation des résultats et rédaction. Chaque membre est en mesure d'expliquer l'ensemble du projet.
+
+\subsection*{Sources}
+{\small
+\begin{itemize}
+\item FAOSTAT, \textit{Consumer Price Indices}, FAO, consulté en décembre 2026.
+\item FMI, \textit{Primary Commodity Prices} (Brent, indice alimentaire) et Federal Reserve Board (EUR/USD), via FRED, Federal Reserve Bank of St. Louis.
+\item Ansari et al. (2024), \textit{Chronos: Learning the Language of Time Series}, TMLR~; Ansari et al. (2025), \textit{Chronos-2: From Univariate to Universal Forecasting}, arXiv:2510.15821.
+\item Lütkepohl (2005), \textit{New Introduction to Multiple Time Series Analysis}, Springer~; Hyndman \& Athanasopoulos, \textit{Forecasting: Principles and Practice}, 3\textsuperscript{e} éd.
+\item Harvey, Leybourne \& Newbold (1997), IJF~; Holm (1979), \textit{Scandinavian Journal of Statistics}~; Zivot \& Andrews (1992), JBES~; Litterman (1986), JBES~; Gneiting \& Raftery (2007), JASA.
+\end{itemize}
+}
+
+\end{document}

@@ -1,0 +1,18 @@
+# Fichiers temporaires Jupyter, Python et Office
+.ipynb_checkpoints/
+__pycache__/
+*.pyc
+~$*
+*.tmp
+
+# Fichiers intermédiaires LaTeX
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+
+# Système
+.DS_Store
+Thumbs.db
+desktop.ini
